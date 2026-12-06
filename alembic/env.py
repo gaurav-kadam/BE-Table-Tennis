@@ -2,6 +2,9 @@ from logging.config import fileConfig
 
 from sqlalchemy import engine_from_config
 from sqlalchemy import pool
+from sqlalchemy.dialects.mysql.base import MySQLDDLCompiler
+from sqlalchemy.schema import DefaultClause
+from sqlalchemy.types import JSON
 
 from alembic import context
 
@@ -20,7 +23,28 @@ from app.models.tournament import Tournament
 from app.models.player import Player
 from app.models.team import Team
 from app.models.official import Official
-from app.models.match import Match, MatchSet, MatchEvent
+from app.models.match import Match, MatchGame, MatchEvent
+
+# MySQL requires JSON defaults to be expressions. Historical revisions and
+# the Table Tennis downgrade declare the empty-array default as the literal
+# string "[]"; render only that MySQL JSON default as the expression ('[]').
+_mysql_get_column_default_string = MySQLDDLCompiler.get_column_default_string
+
+
+def _get_mysql_column_default_string(self, column):
+    server_default = column.server_default
+    if (
+        isinstance(column.type, JSON)
+        and isinstance(server_default, DefaultClause)
+        and isinstance(server_default.arg, str)
+        and server_default.arg == "[]"
+    ):
+        return f"({self.render_default_string(server_default.arg)})"
+
+    return _mysql_get_column_default_string(self, column)
+
+
+MySQLDDLCompiler.get_column_default_string = _get_mysql_column_default_string
 
 config = context.config
 

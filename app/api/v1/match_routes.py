@@ -1,13 +1,16 @@
+from datetime import timezone
+
 from app.responses.response_builder import success_response
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.exceptions import AuthorizationException
 from app.schemas.match import (
     MatchCreate,
     MatchUpdate,
+    GameResponse,
     MatchScoreboardResponse,
-    SetScoreResponse,
     FinalizeMatchRequest,
     MatchEventResponse,
 )
@@ -16,6 +19,7 @@ from app.middleware.auth_middleware import verify_token, require_roles
 
 router = APIRouter()
 manage_match = require_roles("Admin")
+update_match_access = require_roles("Admin", "Scorer")
 score_match = require_roles("Admin", "Scorer")
 
 
@@ -23,11 +27,17 @@ def _scoreboard_payload(result: dict):
     match_response = MatchService.build_match_response(result["match"])
     return MatchScoreboardResponse(
         match=match_response,
-        completed_sets=[
-            SetScoreResponse.model_validate(s) for s in result["completed_sets"]
+        current_game=result["current_game"],
+        completed_games=[
+            GameResponse.model_validate(game)
+            for game in result["completed_games"]
         ],
-        player1_display_point=result["player1_display_point"],
-        player2_display_point=result["player2_display_point"],
+        side1_games_won=result["side1_games_won"],
+        side2_games_won=result["side2_games_won"],
+        match_winner=result["match_winner"],
+        current_server=result["current_server"],
+        current_receiver=result["current_receiver"],
+        status=result["status"],
     )
 
 
@@ -80,9 +90,18 @@ def get_match(
 def update_match(
     match_id: int,
     payload: MatchUpdate,
-    current_user=Depends(manage_match),
+    current_user=Depends(update_match_access),
     db: Session = Depends(get_db),
 ):
+    update_data = payload.model_dump(exclude_unset=True)
+    if (
+        current_user.get("role_name") == "Scorer"
+        and update_data != {"status": "LIVE"}
+    ):
+        raise AuthorizationException(
+            "Scorers may only start a scheduled match"
+        )
+
     result = MatchService.update_match(db, match_id, payload)
     return success_response(
         message="Match updated successfully",
@@ -135,9 +154,21 @@ def get_match_events(
         match_id,
     )
 
+    event_responses = []
+    for event in events:
+        event_data = {
+            field: getattr(event, field)
+            for field in MatchEventResponse.model_fields
+        }
+        if event_data["recorded_at"].tzinfo is None:
+            event_data["recorded_at"] = event_data["recorded_at"].replace(
+                tzinfo=timezone.utc
+            )
+        event_responses.append(MatchEventResponse.model_validate(event_data))
+
     return success_response(
         message="Match events fetched successfully",
-        data=[MatchEventResponse.model_validate(event) for event in events],
+        data=event_responses,
     )
 
 

@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session
 
-from app.models.match import Match, MatchSet, MatchEvent
+from app.models.match import Match, MatchGame, MatchEvent
 from app.utils.soft_delete import SoftDeleteHelper
 from app.exceptions.db_safety import safe_commit, safe_query_delete
 
@@ -83,32 +83,32 @@ class MatchRepository:
         return SoftDeleteHelper.restore(db, match)
 
     @staticmethod
-    def get_match_sets(db: Session, match_id: int):
+    def get_match_games(db: Session, match_id: int):
         return (
-            db.query(MatchSet)
-            .filter(MatchSet.match_id == match_id)
-            .order_by(MatchSet.set_number)
+            db.query(MatchGame)
+            .filter(MatchGame.match_id == match_id)
+            .order_by(MatchGame.game_number)
             .all()
         )
 
     @staticmethod
-    def add_match_set(db: Session, data: dict, commit: bool = True):
-        match_set = MatchSet(**data)
-        db.add(match_set)
+    def add_match_game(db: Session, data: dict, commit: bool = True):
+        match_game = MatchGame(**data)
+        db.add(match_game)
 
-        return safe_commit(db, match_set, "add_match_set", commit=commit)
+        return safe_commit(db, match_game, "add_match_game", commit=commit)
 
     @staticmethod
-    def delete_match_sets_after(
+    def delete_match_games_after(
             db: Session, match_id: int, keep_count: int, commit: bool = True
     ):
-        query = db.query(MatchSet).filter(
-            MatchSet.match_id == match_id,
-            MatchSet.set_number > keep_count,
+        query = db.query(MatchGame).filter(
+            MatchGame.match_id == match_id,
+            MatchGame.game_number > keep_count,
             )
 
         return safe_query_delete(
-            db, query, "delete_match_sets_after", commit=commit
+            db, query, "delete_match_games_after", commit=commit
         )
 
     @staticmethod
@@ -132,10 +132,14 @@ class MatchRepository:
                 match_id=match_id,
                 event_number=event["event_number"],
                 event_type=event["event_type"],
-                player=event["player"],
+                game_number=event.get("game_number"),
+                point_awarded_side=event.get("point_awarded_side"),
                 server=event.get("server"),
+                receiver=event.get("receiver"),
+                participant_slot=event.get("participant_slot"),
                 elapsed_seconds=event.get("elapsed_seconds", 0),
-                recorded_at=event.get("recorded_at"),
+                recorded_at=event["recorded_at"],
+                details=event.get("details"),
             )
             for event in events
         ]
