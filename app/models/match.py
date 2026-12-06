@@ -1,5 +1,6 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, Date, Time, ForeignKey, JSON, UniqueConstraint
+from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Integer, JSON, String, Time, UniqueConstraint
 from sqlalchemy.orm import relationship
+
 from app.db.base import Base
 
 
@@ -35,7 +36,6 @@ class Match(Base):
     player4_id = Column(Integer, ForeignKey("players.id"), nullable=True)
     player4_name = Column(String(150), nullable=True)
 
-    service_order = Column(JSON, nullable=False, default=list, server_default="[]")
     serving_state = Column(JSON, nullable=True)
 
     digital_scorer_id = Column(Integer, ForeignKey("officials.id"), nullable=True)
@@ -43,28 +43,16 @@ class Match(Base):
     referee_2_id = Column(Integer, ForeignKey("officials.id"), nullable=True)
     umpire_id = Column(Integer, ForeignKey("officials.id"), nullable=True)
 
-    match_format = Column(String(20), nullable=False, default="BEST_OF_3", server_default="BEST_OF_3")
+    best_of = Column(Integer, nullable=False, default=3, server_default="3")
 
     status = Column(String(20), nullable=False, default="SCHEDULED", server_default="SCHEDULED")
 
-    first_server = Column(String(10), nullable=False, default="PLAYER1", server_default="PLAYER1")
-    server = Column(String(10), nullable=False, default="PLAYER1", server_default="PLAYER1")
+    side1_points = Column(Integer, nullable=False, default=0, server_default="0")
+    side2_points = Column(Integer, nullable=False, default=0, server_default="0")
+    side1_games_won = Column(Integer, nullable=False, default=0, server_default="0")
+    side2_games_won = Column(Integer, nullable=False, default=0, server_default="0")
 
-    player1_points = Column(Integer, nullable=False, default=0, server_default="0")
-    player2_points = Column(Integer, nullable=False, default=0, server_default="0")
-
-    is_tiebreak = Column(Boolean, nullable=False, default=False, server_default="0")
-
-    tiebreak_player1_points = Column(Integer, nullable=False, default=0, server_default="0")
-    tiebreak_player2_points = Column(Integer, nullable=False, default=0, server_default="0")
-
-    player1_games = Column(Integer, nullable=False, default=0, server_default="0")
-    player2_games = Column(Integer, nullable=False, default=0, server_default="0")
-
-    player1_sets = Column(Integer, nullable=False, default=0, server_default="0")
-    player2_sets = Column(Integer, nullable=False, default=0, server_default="0")
-
-    winner = Column(String(10), nullable=True)
+    match_winner = Column(String(10), nullable=True)
 
     is_active = Column(Boolean, default=True, nullable=False, server_default="1")
     is_deleted = Column(Boolean, default=False, nullable=False, server_default="0")
@@ -72,35 +60,29 @@ class Match(Base):
     deleted_at = Column(DateTime, nullable=True)
     deleted_by = Column(Integer, nullable=True)
 
-    sets = relationship("MatchSet", back_populates="match", order_by="MatchSet.set_number")
+    games = relationship("MatchGame", back_populates="match", order_by="MatchGame.game_number")
     events = relationship("MatchEvent", back_populates="match", order_by="MatchEvent.event_number")
 
 
-class MatchSet(Base):
-    __tablename__ = "match_sets"
+class MatchGame(Base):
+    __tablename__ = "match_games"
     __table_args__ = (
         UniqueConstraint(
             "match_id",
-            "set_number",
-            name="uq_match_sets_match_id_set_number",
+            "game_number",
+            name="uq_match_games_match_id_game_number",
         ),
     )
 
     id = Column(Integer, primary_key=True, index=True)
     match_id = Column(Integer, ForeignKey("matches.id"), nullable=False)
 
-    set_number = Column(Integer, nullable=False)
-    player1_games = Column(Integer, nullable=False)
-    player2_games = Column(Integer, nullable=False)
+    game_number = Column(Integer, nullable=False)
+    side1_points = Column(Integer, nullable=False)
+    side2_points = Column(Integer, nullable=False)
+    game_winner = Column(String(10), nullable=False)
 
-    was_tiebreak = Column(Boolean, nullable=False, default=False, server_default="0")
-
-    tiebreak_player1_points = Column(Integer, nullable=True)
-    tiebreak_player2_points = Column(Integer, nullable=True)
-
-    serving_state = Column(JSON, nullable=True)
-
-    match = relationship("Match", back_populates="sets")
+    match = relationship("Match", back_populates="games")
 
 
 class MatchEvent(Base):
@@ -118,10 +100,18 @@ class MatchEvent(Base):
 
     event_number = Column(Integer, nullable=False)
     event_type = Column(String(30), nullable=False)
-    player = Column(String(10), nullable=False)
+    game_number = Column(Integer, nullable=True)
+    point_awarded_side = Column(String(10), nullable=True)
     server = Column(String(10), nullable=True)
+    receiver = Column(String(10), nullable=True)
+    participant_slot = Column(String(10), nullable=True)
 
     elapsed_seconds = Column(Integer, nullable=False, default=0, server_default="0")
-    recorded_at = Column(DateTime, nullable=True)
+    recorded_at = Column(DateTime, nullable=False)
+    details = Column(JSON, nullable=True)
 
     match = relationship("Match", back_populates="events")
+
+
+# Retain the old import name while dependent modules are updated separately.
+MatchSet = MatchGame

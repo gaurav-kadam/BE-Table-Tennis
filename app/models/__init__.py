@@ -5,6 +5,7 @@ from app.models.player import Player
 from app.models.official import Official
 from app.models.match import (
     Match,
+    MatchGame,
     MatchSet,
     MatchEvent,
 )
